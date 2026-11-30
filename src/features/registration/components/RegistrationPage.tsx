@@ -15,7 +15,7 @@ export function RegistrationPage() {
         />
       </header>
       <Paper
-        className="relative mx-[6cqi] rounded-[var(--control-radius)] bg-[var(--surface)] p-[4cqi] shadow-[0_1px_2px_#0004]"
+        className="relative mx-[6cqi] rounded-[var(--control-radius)] bg-[var(--surface)] p-[var(--registration-card-padding)] shadow-[0_1px_2px_#0004] [--registration-card-padding:4cqi]"
         component="section"
         aria-label="فرم ثبت نام"
       >

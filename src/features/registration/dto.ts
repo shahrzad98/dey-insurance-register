@@ -1,3 +1,11 @@
+export type CheckAgencyCodeResponse = {
+  status_code: number
+  message: string
+  is_success: boolean
+  error_details: null
+  response: string
+}
+
 type SignupFields = {
   address: string
   agent_code: string
