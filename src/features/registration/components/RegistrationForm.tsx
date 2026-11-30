@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   CloseButton,
+  type ComboboxItem,
   Loader,
   Radio,
   Select,
@@ -9,18 +10,16 @@ import {
   Textarea,
 } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { useQuery } from '@tanstack/react-query'
+import { skipToken, useQuery } from '@tanstack/react-query'
 
 import { useState } from 'react'
+import {
+  fetchCountyOptions,
+  fetchProvinceOptions,
+} from '../../shared/api/queries'
 import { isNumericAgencyCode } from '../../shared/utils/general'
 import { normalizeAgencyCode } from '../../shared/utils/normalize'
-import { checkAgencyCode } from '../api/queries'
-
-const previewProvinces = [
-  { value: 'tehran', label: 'تهران' },
-  { value: 'isfahan', label: 'اصفهان' },
-  { value: 'fars', label: 'فارس' },
-]
+import { checkAgencyCode, fetchBranchOptions } from '../api/queries'
 
 const fieldClasses = {
   root: 'relative',
@@ -38,9 +37,64 @@ const radioClasses = {
     'cursor-pointer ps-[2.3cqi] text-[length:var(--field-font-size)] group-data-[checked]:font-semibold',
 }
 
+function InsuranceBranchSelect({ provinceId }: { provinceId: string | null }) {
+  const [branch, setBranch] = useState<ComboboxItem | null>(null)
+  const [search, setSearch] = useState('')
+  const name = search === branch?.label ? '' : search.trim()
+  const [debouncedName] = useDebouncedValue(name, 300)
+  const searchName = name === debouncedName ? name : null
+  const branches = useQuery({
+    queryKey: ['insurance-branches', provinceId, searchName],
+    queryFn:
+      provinceId !== null && searchName !== null
+        ? ({ signal }) => fetchBranchOptions(provinceId, searchName, signal)
+        : skipToken,
+  })
+
+  return (
+    <Select
+      name="branch"
+      aria-label="شعبه بیمه"
+      placeholder="شعبه بیمه"
+      searchable
+      disabled={provinceId === null}
+      value={branch?.value ?? null}
+      onChange={(_, option) => setBranch(option)}
+      searchValue={search}
+      onSearchChange={setSearch}
+      data={branches.data}
+      filter={({ options }) => options}
+      nothingFoundMessage={
+        <span role="status">
+          {branches.isError
+            ? 'دریافت شعب بیمه انجام نشد.'
+            : branches.isPending
+              ? 'در حال دریافت شعب بیمه…'
+              : 'شعبه‌ای یافت نشد.'}
+        </span>
+      }
+      classNames={selectClasses}
+      rightSection={<span className="registration-search-icon" />}
+    />
+  )
+}
+
 export function RegistrationForm() {
   const [agencyType, setAgencyType] = useState('individual')
   const [agencyCode, setAgencyCode] = useState('')
+  const [provinceId, setProvinceId] = useState<string | null>(null)
+  const [cityId, setCityId] = useState<string | null>(null)
+  const provinces = useQuery({
+    queryKey: ['provinces'],
+    queryFn: ({ signal }) => fetchProvinceOptions(signal),
+  })
+  const cities = useQuery({
+    queryKey: ['counties', provinceId],
+    queryFn:
+      provinceId !== null
+        ? ({ signal }) => fetchCountyOptions(provinceId, signal)
+        : skipToken,
+  })
   const normalizedCode = normalizeAgencyCode(agencyCode)
   const [debouncedCode] = useDebouncedValue(normalizedCode, 400)
   const isNumeric = isNumericAgencyCode(normalizedCode)
@@ -143,7 +197,21 @@ export function RegistrationForm() {
         name="province"
         aria-label="استان"
         placeholder="استان"
-        data={previewProvinces}
+        data={provinces.data}
+        value={provinceId}
+        onChange={(id) => {
+          setProvinceId(id)
+          setCityId(null)
+        }}
+        nothingFoundMessage={
+          <span role="status">
+            {provinces.isError
+              ? 'دریافت استان‌ها انجام نشد.'
+              : provinces.isPending
+                ? 'در حال دریافت استان‌ها…'
+                : 'استانی یافت نشد.'}
+          </span>
+        }
         classNames={selectClasses}
         rightSection={<span className="registration-caret" />}
       />
@@ -152,7 +220,19 @@ export function RegistrationForm() {
         name="city"
         aria-label="شهر"
         placeholder="شهر"
-        disabled
+        disabled={provinceId === null}
+        data={cities.data}
+        value={cityId}
+        onChange={setCityId}
+        nothingFoundMessage={
+          <span role="status">
+            {cities.isError
+              ? 'دریافت شهرها انجام نشد.'
+              : cities.isPending
+                ? 'در حال دریافت شهرها…'
+                : 'شهری یافت نشد.'}
+          </span>
+        }
         classNames={selectClasses}
         rightSection={<span className="registration-caret" />}
       />
@@ -166,15 +246,7 @@ export function RegistrationForm() {
         }}
       />
 
-      <Select
-        name="branch"
-        aria-label="شعبه بیمه"
-        placeholder="شعبه بیمه"
-        searchable
-        disabled
-        classNames={selectClasses}
-        rightSection={<span className="registration-search-icon" />}
-      />
+      <InsuranceBranchSelect key={provinceId} provinceId={provinceId} />
 
       <div className="grid grid-cols-[minmax(0,1fr)_20cqi] gap-[4cqi] [&_input]:[direction:ltr] [&_input]:text-right">
         <TextInput

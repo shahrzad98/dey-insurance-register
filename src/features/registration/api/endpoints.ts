@@ -2,6 +2,7 @@ import { apiClient } from '../../../infrastructure/http/axios.client'
 import type { EndpointOptions } from '../../../infrastructure/http/http.interface'
 import type {
   CheckAgencyCodeResponse,
+  InsuranceBranchesResponse,
   SignupRequest,
   SignupResponse,
 } from '../dto'
@@ -20,7 +21,7 @@ export const getInsuranceBranches = (
   params: { name: string; insurance: string; province: string | number },
   options?: EndpointOptions,
 ) =>
-  apiClient.get<unknown>(
+  apiClient.get<InsuranceBranchesResponse>(
     '/api/v2/app/selection_item/insurance_branch/wop_list/',
     {
       ...options,

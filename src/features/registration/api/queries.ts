@@ -1,6 +1,22 @@
 import { isAxiosError } from 'axios'
 
-import { postCheckAgencyCode } from './endpoints'
+import { toSelectOptions } from '../../shared/api/queries'
+import { getInsuranceBranches, postCheckAgencyCode } from './endpoints'
+
+export async function fetchBranchOptions(
+  province: string,
+  name: string,
+  signal: AbortSignal,
+) {
+  const { data } = await getInsuranceBranches(
+    { province, name, insurance: 'DEY' },
+    { signal },
+  )
+  if (!data.is_success) {
+    throw new Error('دریافت شعب بیمه انجام نشد.')
+  }
+  return toSelectOptions(data.response)
+}
 
 export async function checkAgencyCode(agentCode: string) {
   try {

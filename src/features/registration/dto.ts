@@ -6,6 +6,22 @@ export type CheckAgencyCodeResponse = {
   response: string
 }
 
+type InsuranceBranch = {
+  id: number
+  name: string
+  insurance: number
+  province: number
+  county: number
+}
+
+export type InsuranceBranchesResponse = {
+  status_code: number
+  message: string
+  is_success: boolean
+  error_details: null
+  response: InsuranceBranch[]
+}
+
 type SignupFields = {
   address: string
   agent_code: string
