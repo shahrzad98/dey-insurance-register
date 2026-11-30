@@ -57,6 +57,11 @@ body {
     --input-padding-inline-end: max(22px, 7cqi);
   }
 
+  &[data-error] {
+    --input-bd: var(--mantine-color-red-9);
+    --input-bd-focus: var(--mantine-color-red-9);
+  }
+
   &:disabled {
     border-color: transparent;
     background: #ededed;

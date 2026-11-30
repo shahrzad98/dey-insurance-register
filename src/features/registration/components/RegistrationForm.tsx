@@ -18,12 +18,15 @@ import {
   fetchProvinceOptions,
 } from '../../shared/api/queries'
 import { isNumericAgencyCode } from '../../shared/utils/general'
-import { normalizeAgencyCode } from '../../shared/utils/normalize'
+import { normalizeDigits } from '../../shared/utils/normalize'
 import { checkAgencyCode, fetchBranchOptions } from '../api/queries'
+import { validateRegistrationFields } from '../validation'
 
 const fieldClasses = {
-  root: 'relative',
+  root: 'relative min-w-0',
   input: 'registration-input',
+  error:
+    'mt-1 text-[length:clamp(11px,3cqi,13px)] text-[color:var(--mantine-color-red-9)]',
   label:
     'absolute z-[1] start-[2.6cqi] top-0 -translate-y-1/2 bg-[var(--surface)] px-[1.3cqi] text-[length:max(7px,2.8cqi)] font-normal text-[var(--muted)]',
 }
@@ -37,8 +40,17 @@ const radioClasses = {
     'cursor-pointer ps-[2.3cqi] text-[length:var(--field-font-size)] group-data-[checked]:font-semibold',
 }
 
-function InsuranceBranchSelect({ provinceId }: { provinceId: string | null }) {
-  const [branch, setBranch] = useState<ComboboxItem | null>(null)
+function InsuranceBranchSelect({
+  provinceId,
+  branch,
+  onChange,
+  error,
+}: {
+  provinceId: string | null
+  branch: ComboboxItem | null
+  onChange: (branch: ComboboxItem | null) => void
+  error?: string
+}) {
   const [search, setSearch] = useState('')
   const name = search === branch?.label ? '' : search.trim()
   const [debouncedName] = useDebouncedValue(name, 300)
@@ -55,14 +67,16 @@ function InsuranceBranchSelect({ provinceId }: { provinceId: string | null }) {
     <Select
       name="branch"
       aria-label="شعبه بیمه"
+      aria-required
       placeholder="شعبه بیمه"
       searchable
       disabled={provinceId === null}
       value={branch?.value ?? null}
-      onChange={(_, option) => setBranch(option)}
+      onChange={(_, option) => onChange(option)}
       searchValue={search}
       onSearchChange={setSearch}
       data={branches.data}
+      error={error}
       filter={({ options }) => options}
       nothingFoundMessage={
         <span role="status">
@@ -84,6 +98,12 @@ export function RegistrationForm() {
   const [agencyCode, setAgencyCode] = useState('')
   const [provinceId, setProvinceId] = useState<string | null>(null)
   const [cityId, setCityId] = useState<string | null>(null)
+  const [branch, setBranch] = useState<ComboboxItem | null>(null)
+  const [address, setAddress] = useState('')
+  const [phoneNumber, setPhoneNumber] = useState('')
+  const [areaCode, setAreaCode] = useState('')
+  const [agencyName, setAgencyName] = useState('')
+  const [hasSubmitted, setHasSubmitted] = useState(false)
   const provinces = useQuery({
     queryKey: ['provinces'],
     queryFn: ({ signal }) => fetchProvinceOptions(signal),
@@ -95,7 +115,7 @@ export function RegistrationForm() {
         ? ({ signal }) => fetchCountyOptions(provinceId, signal)
         : skipToken,
   })
-  const normalizedCode = normalizeAgencyCode(agencyCode)
+  const normalizedCode = normalizeDigits(agencyCode)
   const [debouncedCode] = useDebouncedValue(normalizedCode, 400)
   const isNumeric = isNumericAgencyCode(normalizedCode)
   const canCheck = isNumeric && normalizedCode === debouncedCode
@@ -116,11 +136,34 @@ export function RegistrationForm() {
     : result === 'registered'
       ? `کد نمایندگی ${agencyCode.trim()} قبلاً ثبت شده است.`
       : undefined
+  const errors = hasSubmitted
+    ? validateRegistrationFields({
+        agencyCode: normalizedCode,
+        provinceId,
+        cityId,
+        address,
+        branchId: branch?.value ?? null,
+        phoneNumber,
+        areaCode,
+        agencyType,
+        agencyName,
+      })
+    : undefined
 
   return (
     <form
       className="flex flex-col gap-[8.4cqi]"
-      onSubmit={(event) => event.preventDefault()}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        const form = event.currentTarget
+        setHasSubmitted(true)
+        requestAnimationFrame(() => {
+          form
+            .querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+            ?.focus()
+        })
+      }}
     >
       <div className="relative">
         {message && (
@@ -149,20 +192,24 @@ export function RegistrationForm() {
         <TextInput
           name="agencyCode"
           label="کد نمایندگی"
+          aria-required
           inputMode="numeric"
           value={agencyCode}
           onChange={(event) => setAgencyCode(event.currentTarget.value)}
           error={
-            normalizedCode !== '' && !isNumeric
+            errors?.agencyCode ??
+            (normalizedCode !== '' && !isNumeric
               ? 'کد نمایندگی را به‌صورت عدد وارد کنید.'
-              : undefined
+              : undefined)
           }
-          aria-invalid={
-            result === 'registered' ||
-            (normalizedCode !== '' && !isNumeric) ||
-            undefined
-          }
-          aria-describedby={message ? 'agency-code-feedback' : undefined}
+          attributes={{
+            input: message
+              ? {
+                  'aria-invalid': true,
+                  'aria-describedby': 'agency-code-feedback',
+                }
+              : undefined,
+          }}
           classNames={fieldClasses}
           styles={{ input: { textAlign: 'left' } }}
           leftSectionWidth={64}
@@ -196,13 +243,16 @@ export function RegistrationForm() {
       <Select
         name="province"
         aria-label="استان"
+        aria-required
         placeholder="استان"
         data={provinces.data}
         value={provinceId}
         onChange={(id) => {
           setProvinceId(id)
           setCityId(null)
+          setBranch(null)
         }}
+        error={errors?.province}
         nothingFoundMessage={
           <span role="status">
             {provinces.isError
@@ -219,11 +269,13 @@ export function RegistrationForm() {
       <Select
         name="city"
         aria-label="شهر"
+        aria-required
         placeholder="شهر"
         disabled={provinceId === null}
         data={cities.data}
         value={cityId}
         onChange={setCityId}
+        error={errors?.city}
         nothingFoundMessage={
           <span role="status">
             {cities.isError
@@ -240,26 +292,45 @@ export function RegistrationForm() {
       <Textarea
         name="address"
         label="آدرس"
+        aria-required
+        value={address}
+        onChange={(event) => setAddress(event.currentTarget.value)}
+        error={errors?.address}
         classNames={{
           ...fieldClasses,
           input: 'registration-input min-h-[37.5cqi] resize-none pt-[3cqi]',
         }}
       />
 
-      <InsuranceBranchSelect key={provinceId} provinceId={provinceId} />
+      <InsuranceBranchSelect
+        key={provinceId}
+        provinceId={provinceId}
+        branch={branch}
+        onChange={setBranch}
+        error={errors?.branch}
+      />
 
       <div className="grid grid-cols-[minmax(0,1fr)_20cqi] gap-[4cqi] [&_input]:[direction:ltr] [&_input]:text-right">
         <TextInput
           name="phoneNumber"
           aria-label="تلفن ثابت"
+          aria-required
           placeholder="تلفن ثابت"
           type="tel"
+          value={phoneNumber}
+          onChange={(event) => setPhoneNumber(event.currentTarget.value)}
+          error={errors?.phoneNumber}
           classNames={fieldClasses}
         />
         <TextInput
           name="areaCode"
           label=" کد"
+          aria-label="پیش‌شماره تلفن ثابت"
+          aria-required
           type="tel"
+          value={areaCode}
+          onChange={(event) => setAreaCode(event.currentTarget.value)}
+          error={errors?.areaCode}
           classNames={fieldClasses}
         />
       </div>
@@ -268,7 +339,12 @@ export function RegistrationForm() {
         name="agencyType"
         label="نوع نمایندگی"
         value={agencyType}
-        onChange={setAgencyType}
+        onChange={(type) => {
+          setAgencyType(type)
+          if (type !== 'company') {
+            setAgencyName('')
+          }
+        }}
         classNames={{
           root: 'flex min-h-[8.5cqi] items-center gap-[3.4cqi] [&>[role=radiogroup]]:min-w-0 [&>[role=radiogroup]]:flex-1',
           label:
@@ -295,11 +371,15 @@ export function RegistrationForm() {
         <TextInput
           name="agencyName"
           label="نام نمایندگی"
+          aria-required
+          value={agencyName}
+          onChange={(event) => setAgencyName(event.currentTarget.value)}
+          error={errors?.agencyName}
           classNames={fieldClasses}
         />
       )}
 
-      <Button type="button" fullWidth className="registration-submit">
+      <Button type="submit" fullWidth className="registration-submit">
         ثبت نام
       </Button>
     </form>
