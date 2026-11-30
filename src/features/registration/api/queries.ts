@@ -1,7 +1,53 @@
 import { isAxiosError } from 'axios'
 
 import { toSelectOptions } from '../../shared/api/queries'
-import { getInsuranceBranches, postCheckAgencyCode } from './endpoints'
+import type { ApiErrorDetails, SignupRequest } from '../dto'
+import {
+  getInsuranceBranches,
+  postCheckAgencyCode,
+  postSignup,
+} from './endpoints'
+
+function getPersianErrorMessage(data?: ApiErrorDetails) {
+  return [data?.error_details?.fa_details, data?.fa_details].find(
+    (value): value is string =>
+      typeof value === 'string' && value.trim().length > 0,
+  )
+}
+
+function getSignupErrorMessage(data?: ApiErrorDetails) {
+  return (
+    getPersianErrorMessage(data) ??
+    (data?.error_details?.code === 'otp_code_not_verified'
+      ? 'برای تکمیل ثبت‌نام، شماره موبایل باید با کد پیامکی تأیید شود.'
+      : 'ثبت‌نام انجام نشد. دوباره تلاش کنید.')
+  )
+}
+
+export async function submitRegistration(payload: SignupRequest) {
+  try {
+    const { data } = await postSignup(payload)
+    if (data && typeof data === 'object') {
+      if ('is_success' in data) {
+        if (data.is_success === true) {
+          return
+        }
+        throw new Error(getSignupErrorMessage(data))
+      }
+      if (typeof data.access === 'string' && data.access.trim()) {
+        return
+      }
+    }
+    throw new Error(getSignupErrorMessage())
+  } catch (error) {
+    if (isAxiosError<ApiErrorDetails>(error)) {
+      throw new Error(getSignupErrorMessage(error.response?.data), {
+        cause: error,
+      })
+    }
+    throw error
+  }
+}
 
 export async function fetchBranchOptions(
   province: string,
@@ -40,17 +86,8 @@ export async function checkAgencyCode(agentCode: string) {
     }
     throw new Error('Unexpected agency code check response')
   } catch (error) {
-    if (
-      isAxiosError<{
-        error_details?: { fa_details?: unknown }
-        fa_details?: unknown
-      }>(error)
-    ) {
-      const data = error.response?.data
-      const details = [data?.error_details?.fa_details, data?.fa_details].find(
-        (value): value is string =>
-          typeof value === 'string' && value.trim().length > 0,
-      )
+    if (isAxiosError<ApiErrorDetails>(error)) {
+      const details = getPersianErrorMessage(error.response?.data)
       if (details) {
         throw new Error(details, { cause: error })
       }

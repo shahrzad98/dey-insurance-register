@@ -10,16 +10,20 @@ import {
   Textarea,
 } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { skipToken, useQuery } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
 
-import { useState } from 'react'
+import { useRef, useState, type SubmitEvent } from 'react'
 import {
   fetchCountyOptions,
   fetchProvinceOptions,
 } from '../../shared/api/queries'
 import { isNumericAgencyCode } from '../../shared/utils/general'
 import { normalizeDigits } from '../../shared/utils/normalize'
-import { checkAgencyCode, fetchBranchOptions } from '../api/queries'
+import {
+  checkAgencyCode,
+  fetchBranchOptions,
+  submitRegistration,
+} from '../api/queries'
 import { validateRegistrationFields } from '../validation'
 
 const fieldClasses = {
@@ -96,6 +100,9 @@ function InsuranceBranchSelect({
 export function RegistrationForm() {
   const [agencyType, setAgencyType] = useState('individual')
   const [agencyCode, setAgencyCode] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [mobileNumber, setMobileNumber] = useState('')
   const [provinceId, setProvinceId] = useState<string | null>(null)
   const [cityId, setCityId] = useState<string | null>(null)
   const [branch, setBranch] = useState<ComboboxItem | null>(null)
@@ -104,6 +111,14 @@ export function RegistrationForm() {
   const [areaCode, setAreaCode] = useState('')
   const [agencyName, setAgencyName] = useState('')
   const [hasSubmitted, setHasSubmitted] = useState(false)
+  const signupStarted = useRef(false)
+  const signup = useMutation({
+    mutationFn: submitRegistration,
+    retry: false,
+    onError: () => {
+      signupStarted.current = false
+    },
+  })
   const provinces = useQuery({
     queryKey: ['provinces'],
     queryFn: ({ signal }) => fetchProvinceOptions(signal),
@@ -136,34 +151,71 @@ export function RegistrationForm() {
     : result === 'registered'
       ? `کد نمایندگی ${agencyCode.trim()} قبلاً ثبت شده است.`
       : undefined
-  const errors = hasSubmitted
-    ? validateRegistrationFields({
-        agencyCode: normalizedCode,
-        provinceId,
-        cityId,
-        address,
-        branchId: branch?.value ?? null,
-        phoneNumber,
-        areaCode,
-        agencyType,
-        agencyName,
+  const fieldErrors = validateRegistrationFields({
+    agencyCode: normalizedCode,
+    firstName,
+    lastName,
+    mobileNumber,
+    provinceId,
+    cityId,
+    address,
+    branchId: branch?.value ?? null,
+    phoneNumber,
+    areaCode,
+    agencyType,
+    agencyName,
+  })
+  const errors = hasSubmitted ? fieldErrors : undefined
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (signupStarted.current) {
+      return
+    }
+
+    setHasSubmitted(true)
+    if (
+      Object.values(fieldErrors).some(Boolean) ||
+      result !== 'available' ||
+      provinceId === null ||
+      cityId === null ||
+      branch === null
+    ) {
+      const form = event.currentTarget
+      requestAnimationFrame(() => {
+        form
+          .querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+          ?.focus()
       })
-    : undefined
+      return
+    }
+
+    const fields = {
+      address: address.trim(),
+      agent_code: normalizedCode,
+      city_code: normalizeDigits(areaCode).padStart(3, '0'),
+      county: Number(cityId),
+      first_name: firstName.trim(),
+      insurance_branch: Number(branch.value),
+      last_name: lastName.trim(),
+      phone: normalizeDigits(phoneNumber),
+      phone_number: normalizeDigits(mobileNumber),
+      province: Number(provinceId),
+    }
+
+    signupStarted.current = true
+    signup.mutate(
+      agencyType === 'company'
+        ? { ...fields, agency_type: 'legal', name: agencyName.trim() }
+        : { ...fields, agency_type: 'real' },
+    )
+  }
 
   return (
     <form
       className="flex flex-col gap-[8.4cqi]"
       noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        const form = event.currentTarget
-        setHasSubmitted(true)
-        requestAnimationFrame(() => {
-          form
-            .querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
-            ?.focus()
-        })
-      }}
+      onSubmit={handleSubmit}
     >
       <div className="relative">
         {message && (
@@ -197,10 +249,9 @@ export function RegistrationForm() {
           value={agencyCode}
           onChange={(event) => setAgencyCode(event.currentTarget.value)}
           error={
-            errors?.agencyCode ??
-            (normalizedCode !== '' && !isNumeric
-              ? 'کد نمایندگی را به‌صورت عدد وارد کنید.'
-              : undefined)
+            hasSubmitted || (normalizedCode !== '' && !isNumeric)
+              ? fieldErrors.agencyCode
+              : undefined
           }
           attributes={{
             input: message
@@ -239,6 +290,43 @@ export function RegistrationForm() {
           }
         />
       </div>
+
+      <div className="grid grid-cols-2 gap-[4cqi]">
+        <TextInput
+          name="firstName"
+          label="نام"
+          aria-required
+          autoComplete="given-name"
+          value={firstName}
+          onChange={(event) => setFirstName(event.currentTarget.value)}
+          error={errors?.firstName}
+          classNames={fieldClasses}
+        />
+        <TextInput
+          name="lastName"
+          label="نام خانوادگی"
+          aria-required
+          autoComplete="family-name"
+          value={lastName}
+          onChange={(event) => setLastName(event.currentTarget.value)}
+          error={errors?.lastName}
+          classNames={fieldClasses}
+        />
+      </div>
+
+      <TextInput
+        name="mobileNumber"
+        label="شماره موبایل"
+        aria-required
+        type="tel"
+        dir="ltr"
+        autoComplete="tel-national"
+        value={mobileNumber}
+        onChange={(event) => setMobileNumber(event.currentTarget.value)}
+        error={errors?.mobileNumber}
+        classNames={fieldClasses}
+        styles={{ input: { textAlign: 'right' } }}
+      />
 
       <Select
         name="province"
@@ -379,9 +467,26 @@ export function RegistrationForm() {
         />
       )}
 
-      <Button type="submit" fullWidth className="registration-submit">
+      <Button
+        type="submit"
+        fullWidth
+        loading={signup.isPending}
+        disabled={isChecking || signup.isSuccess}
+        className="registration-submit"
+      >
         ثبت نام
       </Button>
+
+      {signup.isError && (
+        <Alert color="red" className="-mt-[4.8cqi] [overflow-wrap:anywhere]">
+          {signup.error.message}
+        </Alert>
+      )}
+      {signup.isSuccess && (
+        <Alert role="status" color="green" className="-mt-[4.8cqi]">
+          ثبت‌نام انجام شد.
+        </Alert>
+      )}
     </form>
   )
 }

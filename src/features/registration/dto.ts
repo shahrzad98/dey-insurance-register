@@ -37,10 +37,20 @@ type SignupFields = {
 
 export type SignupRequest = SignupFields &
   (
-    | { agency_type: 'real'; Name?: never }
-    | { agency_type: 'legal'; Name: string }
+    | { agency_type: 'real'; name?: never }
+    | { agency_type: 'legal'; name: string }
   )
 
-export type SignupResponse = {
-  access: string
+export type ApiErrorDetails = {
+  error_details?: { code?: string; fa_details?: unknown } | null
+  fa_details?: unknown
 }
+
+type SignupToken = { access: string }
+
+export type SignupResponse =
+  | SignupToken
+  | (ApiErrorDetails & {
+      is_success: boolean
+      response: SignupToken | string | null
+    })

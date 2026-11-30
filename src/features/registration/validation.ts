@@ -1,6 +1,8 @@
+import { isNumericAgencyCode } from '../shared/utils/general'
 import { normalizeDigits } from '../shared/utils/normalize'
 
 const iranianLandlineNumber = /^[0-9]{8}$/
+const iranianMobileNumber = /^09[0-9]{9}$/
 
 // Geographic area codes from Iran's ITU E.164 numbering plan.
 const iranianAreaCode =
@@ -8,6 +10,9 @@ const iranianAreaCode =
 
 type RegistrationFields = {
   agencyCode: string
+  firstName: string
+  lastName: string
+  mobileNumber: string
   provinceId: string | null
   cityId: string | null
   address: string
@@ -19,11 +24,23 @@ type RegistrationFields = {
 }
 
 export function validateRegistrationFields(fields: RegistrationFields) {
+  const mobileNumber = normalizeDigits(fields.mobileNumber)
   const phoneNumber = normalizeDigits(fields.phoneNumber)
   const areaCode = normalizeDigits(fields.areaCode)
 
   return {
-    agencyCode: fields.agencyCode ? undefined : 'کد نمایندگی را وارد کنید.',
+    agencyCode: !fields.agencyCode
+      ? 'کد نمایندگی را وارد کنید.'
+      : isNumericAgencyCode(fields.agencyCode)
+        ? undefined
+        : 'کد نمایندگی را به‌صورت عدد وارد کنید.',
+    firstName: fields.firstName.trim() ? undefined : 'نام را وارد کنید.',
+    lastName: fields.lastName.trim() ? undefined : 'نام خانوادگی را وارد کنید.',
+    mobileNumber: !mobileNumber
+      ? 'شماره موبایل را وارد کنید.'
+      : iranianMobileNumber.test(mobileNumber)
+        ? undefined
+        : 'شماره موبایل را با ۱۱ رقم و با ۰۹ وارد کنید.',
     province: fields.provinceId ? undefined : 'استان را انتخاب کنید.',
     city: fields.cityId ? undefined : 'شهر را انتخاب کنید.',
     address: fields.address.trim() ? undefined : 'آدرس را وارد کنید.',
