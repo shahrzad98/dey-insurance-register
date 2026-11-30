@@ -1,7 +1,5 @@
-import './App.css'
+﻿import { RegistrationPage } from './features/registration/RegistrationPage'
 
-function App() {
-  return null
+export default function App() {
+  return <RegistrationPage />
 }
-
-export default App

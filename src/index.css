@@ -1,111 +1,128 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+﻿@layer theme, mantine, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import '@mantine/core/styles.css' layer(mantine);
+@import 'tailwindcss/utilities.css' layer(utilities);
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+@font-face {
+  font-family: 'Vazirmatn Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011,
+    U+FB50-FDFF, U+FE70-FEFC;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+@font-face {
+  font-family: 'Vazirmatn Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/vazirmatn/files/vazirmatn-latin-wght-normal.woff2')
+    format('woff2');
+  unicode-range: U+0000-00FF;
 }
 
 body {
   margin: 0;
+  background: #f6f6f6;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
+@utility registration-tokens {
+  --brand: #008e9c;
+  --surface: #fff;
+  --line: #d1d1d1;
+  --muted: #666;
+  --control-radius: 2.4cqi;
+  --control-height: max(31px, 12.45cqi);
+  --field-font-size: max(8px, 3.3cqi);
+}
+
+@utility registration-input {
+  --input-height: var(--control-height);
+  --input-size: var(--control-height);
+  --input-line-height: normal;
+  --input-bd: var(--line);
+  --input-bd-focus: var(--brand);
+  --input-radius: var(--control-radius);
+  --input-fz: var(--field-font-size);
+  --input-placeholder-color: var(--muted);
+  --input-padding-inline-start: 3cqi;
+  --input-padding-inline-end: 3cqi;
+  text-align: start;
+
+  &[data-with-right-section] {
+    --input-padding-inline-end: max(22px, 7cqi);
+  }
+
+  &:disabled {
+    border-color: transparent;
+    background: #ededed;
+    opacity: 1;
+  }
+
+  &:disabled::placeholder {
+    color: var(--muted);
+  }
+}
+
+@utility registration-radio-option {
+  --radio-accent: #e50046;
+  --radio-size: max(11px, 4.5cqi);
+  align-items: center;
+}
+
+@utility registration-radio {
+  border-color: #777;
+
+  &:not(:disabled) {
+    cursor: pointer;
+  }
+
+  &:checked {
+    background: radial-gradient(
+        circle at center,
+        var(--radio-accent) 0 calc(var(--radio-size) * 0.27 - 0.5px),
+        transparent calc(var(--radio-size) * 0.27 + 0.5px)
+      )
+      center / 100% 100% no-repeat var(--surface);
+    border-color: var(--radio-accent);
+    border-width: clamp(1.5px, 0.5cqi, 2px);
+  }
+}
+
+@utility registration-submit {
+  --button-height: max(27px, 10.8cqi);
+  --button-radius: var(--control-radius);
+  --button-bg: #007e8b;
+  --button-hover: #006f7b;
+  --button-fz: max(9px, 3.6cqi);
+  margin-block-start: -4.8cqi;
   font-weight: 500;
-  color: var(--text-h);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+@utility registration-caret {
+  border-inline: 0.9cqi solid transparent;
+  border-block-start: 1.1cqi solid #858585;
+}
+
+@utility registration-search-icon {
+  position: relative;
+  width: 2.8cqi;
+  aspect-ratio: 1;
+  border: 1px solid #909090;
+  border-radius: 50%;
+
+  &::after {
+    content: '';
+    position: absolute;
+    right: -0.9cqi;
+    bottom: -0.6cqi;
+    width: 1.5cqi;
+    height: 1px;
+    transform: rotate(45deg);
+    background: #909090;
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
 }
