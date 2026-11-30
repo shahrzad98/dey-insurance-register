@@ -1,5 +1,7 @@
 ﻿import { Button, Radio, Select, TextInput, Textarea } from '@mantine/core'
 
+import { useState } from 'react'
+
 const previewProvinces = [
   { value: 'tehran', label: 'تهران' },
   { value: 'isfahan', label: 'اصفهان' },
@@ -23,6 +25,8 @@ const radioClasses = {
 }
 
 export function RegistrationForm() {
+  const [agencyType, setAgencyType] = useState('individual')
+
   return (
     <form
       className="flex flex-col gap-[8.4cqi]"
@@ -83,7 +87,7 @@ export function RegistrationForm() {
         />
         <TextInput
           name="areaCode"
-          label="پیش کد"
+          label=" کد"
           type="tel"
           classNames={fieldClasses}
         />
@@ -92,7 +96,8 @@ export function RegistrationForm() {
       <Radio.Group
         name="agencyType"
         label="نوع نمایندگی"
-        defaultValue="individual"
+        value={agencyType}
+        onChange={setAgencyType}
         classNames={{
           root: 'flex min-h-[8.5cqi] items-center gap-[3.4cqi] [&>[role=radiogroup]]:min-w-0 [&>[role=radiogroup]]:flex-1',
           label:
@@ -114,6 +119,14 @@ export function RegistrationForm() {
           />
         </div>
       </Radio.Group>
+
+      {agencyType === 'company' && (
+        <TextInput
+          name="agencyName"
+          label="نام نمایندگی"
+          classNames={fieldClasses}
+        />
+      )}
 
       <Button type="button" fullWidth className="registration-submit">
         ثبت نام

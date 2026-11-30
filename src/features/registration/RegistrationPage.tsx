@@ -1,6 +1,5 @@
 ﻿import { Paper } from '@mantine/core'
 import { RegistrationForm } from './RegistrationForm'
-import logo from './day-insurance-logo.png'
 
 export function RegistrationPage() {
   return (
@@ -11,7 +10,7 @@ export function RegistrationPage() {
       <header className="relative h-[20cqi] pt-[5.2cqi] before:absolute before:inset-x-0 before:top-0 before:h-[55cqi] before:rounded-b-[6cqi] before:bg-[var(--brand)]">
         <img
           className="relative mx-auto block h-auto w-[20.5cqi] translate-x-[3.8cqi]"
-          src={logo}
+          src={`${import.meta.env.BASE_URL}day-insurance-logo.png`}
           alt="بیمه دی"
         />
       </header>
