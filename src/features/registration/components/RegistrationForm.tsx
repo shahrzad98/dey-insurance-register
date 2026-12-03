@@ -2,7 +2,6 @@ import {
   Alert,
   Button,
   CloseButton,
-  type ComboboxItem,
   Loader,
   Radio,
   Select,
@@ -12,19 +11,16 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
 
-import { useRef, useState, type SubmitEvent } from 'react'
+import { useRef, useState } from 'react'
+import { useController, useForm, useWatch } from 'react-hook-form'
 import {
   fetchCountyOptions,
   fetchProvinceOptions,
 } from '../../shared/api/queries'
-import { isNumericAgencyCode } from '../../shared/utils/general'
 import { normalizeDigits } from '../../shared/utils/normalize'
-import {
-  checkAgencyCode,
-  fetchBranchOptions,
-  submitRegistration,
-} from '../api/queries'
-import { validateRegistrationFields } from '../validation'
+import { fetchBranchOptions, submitRegistration } from '../api/queries'
+import { useAgencyCodeCheck } from '../hooks/useAgencyCodeCheck'
+import { type RegistrationFields, registrationValidators } from '../validation'
 
 const fieldClasses = {
   root: 'relative min-w-0',
@@ -44,73 +40,78 @@ const radioClasses = {
     'cursor-pointer ps-[2.3cqi] text-[length:var(--field-font-size)] group-data-[checked]:font-semibold',
 }
 
-function InsuranceBranchSelect({
-  provinceId,
-  branch,
-  onChange,
-  error,
-}: {
-  provinceId: string | null
-  branch: ComboboxItem | null
-  onChange: (branch: ComboboxItem | null) => void
-  error?: string
-}) {
-  const [search, setSearch] = useState('')
-  const name = search === branch?.label ? '' : search.trim()
-  const [debouncedName] = useDebouncedValue(name, 300)
-  const searchName = name === debouncedName ? name : null
-  const branches = useQuery({
-    queryKey: ['insurance-branches', provinceId, searchName],
-    queryFn:
-      provinceId !== null && searchName !== null
-        ? ({ signal }) => fetchBranchOptions(provinceId, searchName, signal)
-        : skipToken,
-  })
-
-  return (
-    <Select
-      name="branch"
-      aria-label="شعبه بیمه"
-      aria-required
-      placeholder="شعبه بیمه"
-      searchable
-      disabled={provinceId === null}
-      value={branch?.value ?? null}
-      onChange={(_, option) => onChange(option)}
-      searchValue={search}
-      onSearchChange={setSearch}
-      data={branches.data}
-      error={error}
-      filter={({ options }) => options}
-      nothingFoundMessage={
-        <span role="status">
-          {branches.isError
-            ? 'دریافت شعب بیمه انجام نشد.'
-            : branches.isPending
-              ? 'در حال دریافت شعب بیمه…'
-              : 'شعبه‌ای یافت نشد.'}
-        </span>
-      }
-      classNames={selectClasses}
-      rightSection={<span className="registration-search-icon" />}
-    />
-  )
-}
-
 export function RegistrationForm() {
-  const [agencyType, setAgencyType] = useState('individual')
-  const [agencyCode, setAgencyCode] = useState('')
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [mobileNumber, setMobileNumber] = useState('')
-  const [provinceId, setProvinceId] = useState<string | null>(null)
-  const [cityId, setCityId] = useState<string | null>(null)
-  const [branch, setBranch] = useState<ComboboxItem | null>(null)
-  const [address, setAddress] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [areaCode, setAreaCode] = useState('')
-  const [agencyName, setAgencyName] = useState('')
-  const [hasSubmitted, setHasSubmitted] = useState(false)
+  const {
+    control,
+    register,
+    handleSubmit,
+    setValue,
+    formState: { errors, isSubmitted },
+  } = useForm<RegistrationFields>({
+    defaultValues: {
+      agencyCode: '',
+      firstName: '',
+      lastName: '',
+      mobileNumber: '',
+      province: null,
+      city: null,
+      address: '',
+      branch: null,
+      phoneNumber: '',
+      areaCode: '',
+      agencyType: 'individual',
+      agencyName: '',
+    },
+  })
+  const agencyCode = useWatch({ control, name: 'agencyCode' })
+  const { normalizedCode, isNumeric, isChecking, checkResult, lookupMessage } =
+    useAgencyCodeCheck(agencyCode)
+  const submittedFormatError =
+    errors.agencyCode?.type === 'format' ? errors.agencyCode.message : undefined
+  const agencyCodeError =
+    submittedFormatError ??
+    (normalizedCode !== '' && !isNumeric
+      ? registrationValidators.agencyCode(agencyCode)
+      : undefined)
+
+  // RHF focuses errors in registration order.
+  const agencyCodeField = register('agencyCode', {
+    validate: {
+      format: registrationValidators.agencyCode,
+      lookup: (value) =>
+        normalizeDigits(value) === normalizedCode ? lookupMessage : undefined,
+    },
+  })
+  const firstNameField = register('firstName', {
+    validate: registrationValidators.firstName,
+  })
+  const lastNameField = register('lastName', {
+    validate: registrationValidators.lastName,
+  })
+  const mobileNumberField = register('mobileNumber', {
+    validate: registrationValidators.mobileNumber,
+  })
+  const { field: province } = useController({
+    control,
+    name: 'province',
+    rules: { validate: registrationValidators.province },
+  })
+  const { field: city } = useController({
+    control,
+    name: 'city',
+    rules: { validate: registrationValidators.city },
+  })
+  const addressField = register('address', {
+    validate: registrationValidators.address,
+  })
+  const { field: branch } = useController({
+    control,
+    name: 'branch',
+    rules: { validate: registrationValidators.branch },
+  })
+  const { field: agencyType } = useController({ control, name: 'agencyType' })
+  const provinceId = province.value
+  const fieldUpdateOptions = { shouldValidate: isSubmitted, shouldDirty: true }
   const signupStarted = useRef(false)
   const signup = useMutation({
     mutationFn: submitRegistration,
@@ -122,6 +123,8 @@ export function RegistrationForm() {
   const provinces = useQuery({
     queryKey: ['provinces'],
     queryFn: ({ signal }) => fetchProvinceOptions(signal),
+    enabled: false,
+    retry: false,
   })
   const cities = useQuery({
     queryKey: ['counties', provinceId],
@@ -130,83 +133,53 @@ export function RegistrationForm() {
         ? ({ signal }) => fetchCountyOptions(provinceId, signal)
         : skipToken,
   })
-  const normalizedCode = normalizeDigits(agencyCode)
-  const [debouncedCode] = useDebouncedValue(normalizedCode, 400)
-  const isNumeric = isNumericAgencyCode(normalizedCode)
-  const canCheck = isNumeric && normalizedCode === debouncedCode
-  const agencyCheck = useQuery({
-    queryKey: ['agency-code', debouncedCode],
-    queryFn: () => checkAgencyCode(debouncedCode),
-    enabled: canCheck,
-    retry: false,
+  const [branchSearch, setBranchSearch] = useState('')
+  const branchName =
+    branchSearch === branch.value?.label ? '' : branchSearch.trim()
+  const [debouncedBranchName] = useDebouncedValue(branchName, 300)
+  const branchSearchName =
+    branchName === '' || branchName === debouncedBranchName ? branchName : null
+  const branches = useQuery({
+    queryKey: ['insurance-branches', provinceId, branchSearchName],
+    queryFn:
+      provinceId !== null && branchSearchName !== null
+        ? ({ signal }) =>
+            fetchBranchOptions(provinceId, branchSearchName, signal)
+        : skipToken,
   })
-  const isChecking = isNumeric && (!canCheck || agencyCheck.isFetching)
-  const result =
-    canCheck && agencyCheck.isSuccess && !isChecking
-      ? agencyCheck.data
-      : undefined
-  const checkFailed = canCheck && !isChecking && agencyCheck.isError
-  const message = checkFailed
-    ? agencyCheck.error.message
-    : result === 'registered'
-      ? `کد نمایندگی ${agencyCode.trim()} قبلاً ثبت شده است.`
-      : undefined
-  const fieldErrors = validateRegistrationFields({
-    agencyCode: normalizedCode,
-    firstName,
-    lastName,
-    mobileNumber,
-    provinceId,
-    cityId,
-    address,
-    branchId: branch?.value ?? null,
-    phoneNumber,
-    areaCode,
-    agencyType,
-    agencyName,
-  })
-  const errors = hasSubmitted ? fieldErrors : undefined
-
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function onSubmit(values: RegistrationFields) {
     if (signupStarted.current) {
       return
     }
 
-    setHasSubmitted(true)
+    const code = normalizeDigits(values.agencyCode)
     if (
-      Object.values(fieldErrors).some(Boolean) ||
-      result !== 'available' ||
-      provinceId === null ||
-      cityId === null ||
-      branch === null
+      checkResult !== 'available' ||
+      code !== normalizedCode ||
+      values.province === null ||
+      values.city === null ||
+      values.branch === null
     ) {
-      const form = event.currentTarget
-      requestAnimationFrame(() => {
-        form
-          .querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
-          ?.focus()
-      })
       return
     }
 
     const fields = {
-      address: address.trim(),
-      agent_code: normalizedCode,
-      city_code: normalizeDigits(areaCode).padStart(3, '0'),
-      county: Number(cityId),
-      first_name: firstName.trim(),
-      insurance_branch: Number(branch.value),
-      last_name: lastName.trim(),
-      phone: normalizeDigits(phoneNumber),
-      phone_number: normalizeDigits(mobileNumber),
-      province: Number(provinceId),
+      address: values.address.trim(),
+      agent_code: code,
+      city_code: normalizeDigits(values.areaCode).padStart(3, '0'),
+      county: Number(values.city),
+      first_name: values.firstName.trim(),
+      insurance_branch: Number(values.branch.value),
+      last_name: values.lastName.trim(),
+      phone: normalizeDigits(values.phoneNumber),
+      phone_number: normalizeDigits(values.mobileNumber),
+      province: Number(values.province),
     }
 
     signupStarted.current = true
     signup.mutate(
-      agencyType === 'company'
-        ? { ...fields, agency_type: 'legal', name: agencyName.trim() }
+      values.agencyType === 'company'
+        ? { ...fields, agency_type: 'legal', name: values.agencyName.trim() }
         : { ...fields, agency_type: 'real' },
     )
   }
@@ -215,10 +188,10 @@ export function RegistrationForm() {
     <form
       className="flex flex-col gap-[8.4cqi]"
       noValidate
-      onSubmit={handleSubmit}
+      onSubmit={(event) => void handleSubmit(onSubmit)(event)}
     >
       <div className="relative">
-        {message && (
+        {lookupMessage && (
           <Alert
             id="agency-code-feedback"
             className="absolute -inset-x-[var(--registration-card-padding)] bottom-full z-10 mb-[8.4cqi] max-h-[15.6cqi] overflow-y-auto p-[min(16px,4cqi)] [overflow-wrap:anywhere]"
@@ -238,23 +211,17 @@ export function RegistrationForm() {
               </svg>
             }
           >
-            {message}
+            {lookupMessage}
           </Alert>
         )}
         <TextInput
-          name="agencyCode"
+          {...agencyCodeField}
           label="کد نمایندگی"
           aria-required
           inputMode="numeric"
-          value={agencyCode}
-          onChange={(event) => setAgencyCode(event.currentTarget.value)}
-          error={
-            hasSubmitted || (normalizedCode !== '' && !isNumeric)
-              ? fieldErrors.agencyCode
-              : undefined
-          }
+          error={agencyCodeError}
           attributes={{
-            input: message
+            input: lookupMessage
               ? {
                   'aria-invalid': true,
                   'aria-describedby': 'agency-code-feedback',
@@ -271,12 +238,12 @@ export function RegistrationForm() {
                   type="button"
                   size="sm"
                   aria-label="پاک کردن کد نمایندگی"
-                  onClick={() => setAgencyCode('')}
+                  onClick={() => setValue('agencyCode', '', fieldUpdateOptions)}
                 />
                 {isChecking && (
                   <Loader size="xs" aria-label="در حال استعلام کد نمایندگی" />
                 )}
-                {result === 'available' && (
+                {checkResult === 'available' && (
                   <span
                     role="status"
                     aria-label="کد نمایندگی قابل ثبت است"
@@ -293,54 +260,53 @@ export function RegistrationForm() {
 
       <div className="grid grid-cols-2 gap-[4cqi]">
         <TextInput
-          name="firstName"
+          {...firstNameField}
           label="نام"
           aria-required
           autoComplete="given-name"
-          value={firstName}
-          onChange={(event) => setFirstName(event.currentTarget.value)}
-          error={errors?.firstName}
+          error={errors.firstName?.message}
           classNames={fieldClasses}
         />
         <TextInput
-          name="lastName"
+          {...lastNameField}
           label="نام خانوادگی"
           aria-required
           autoComplete="family-name"
-          value={lastName}
-          onChange={(event) => setLastName(event.currentTarget.value)}
-          error={errors?.lastName}
+          error={errors.lastName?.message}
           classNames={fieldClasses}
         />
       </div>
 
       <TextInput
-        name="mobileNumber"
+        {...mobileNumberField}
         label="شماره موبایل"
         aria-required
         type="tel"
         dir="ltr"
         autoComplete="tel-national"
-        value={mobileNumber}
-        onChange={(event) => setMobileNumber(event.currentTarget.value)}
-        error={errors?.mobileNumber}
+        error={errors.mobileNumber?.message}
         classNames={fieldClasses}
         styles={{ input: { textAlign: 'right' } }}
       />
 
       <Select
-        name="province"
+        {...province}
         aria-label="استان"
         aria-required
         placeholder="استان"
         data={provinces.data}
-        value={provinceId}
-        onChange={(id) => {
-          setProvinceId(id)
-          setCityId(null)
-          setBranch(null)
+        onDropdownOpen={() => {
+          if (provinces.data === undefined) {
+            void provinces.refetch()
+          }
         }}
-        error={errors?.province}
+        onChange={(id) => {
+          void province.onChange(id)
+          setValue('city', null, fieldUpdateOptions)
+          setValue('branch', null, fieldUpdateOptions)
+          setBranchSearch('')
+        }}
+        error={errors.province?.message}
         nothingFoundMessage={
           <span role="status">
             {provinces.isError
@@ -355,15 +321,13 @@ export function RegistrationForm() {
       />
 
       <Select
-        name="city"
+        {...city}
         aria-label="شهر"
         aria-required
         placeholder="شهر"
         disabled={provinceId === null}
         data={cities.data}
-        value={cityId}
-        onChange={setCityId}
-        error={errors?.city}
+        error={errors.city?.message}
         nothingFoundMessage={
           <span role="status">
             {cities.isError
@@ -378,60 +342,76 @@ export function RegistrationForm() {
       />
 
       <Textarea
-        name="address"
+        {...addressField}
         label="آدرس"
         aria-required
-        value={address}
-        onChange={(event) => setAddress(event.currentTarget.value)}
-        error={errors?.address}
+        error={errors.address?.message}
         classNames={{
           ...fieldClasses,
           input: 'registration-input min-h-[37.5cqi] resize-none pt-[3cqi]',
         }}
       />
 
-      <InsuranceBranchSelect
-        key={provinceId}
-        provinceId={provinceId}
-        branch={branch}
-        onChange={setBranch}
-        error={errors?.branch}
+      <Select
+        {...branch}
+        aria-label="شعبه بیمه"
+        aria-required
+        placeholder="شعبه بیمه"
+        searchable
+        disabled={provinceId === null}
+        value={branch.value?.value ?? null}
+        onChange={(_, option) => branch.onChange(option)}
+        searchValue={branchSearch}
+        onSearchChange={setBranchSearch}
+        data={branches.data}
+        error={errors.branch?.message}
+        filter={({ options }) => options}
+        nothingFoundMessage={
+          <span role="status">
+            {branches.isError
+              ? 'دریافت شعب بیمه انجام نشد.'
+              : branches.isPending
+                ? 'در حال دریافت شعب بیمه…'
+                : 'شعبه‌ای یافت نشد.'}
+          </span>
+        }
+        classNames={selectClasses}
+        rightSection={<span className="registration-search-icon" />}
       />
 
       <div className="grid grid-cols-[minmax(0,1fr)_20cqi] gap-[4cqi] [&_input]:[direction:ltr] [&_input]:text-right">
         <TextInput
-          name="phoneNumber"
+          {...register('phoneNumber', {
+            validate: registrationValidators.phoneNumber,
+          })}
           aria-label="تلفن ثابت"
           aria-required
           placeholder="تلفن ثابت"
           type="tel"
-          value={phoneNumber}
-          onChange={(event) => setPhoneNumber(event.currentTarget.value)}
-          error={errors?.phoneNumber}
+          error={errors.phoneNumber?.message}
           classNames={fieldClasses}
         />
         <TextInput
-          name="areaCode"
+          {...register('areaCode', {
+            validate: registrationValidators.areaCode,
+          })}
           label=" کد"
           aria-label="پیش‌شماره تلفن ثابت"
           aria-required
           type="tel"
-          value={areaCode}
-          onChange={(event) => setAreaCode(event.currentTarget.value)}
-          error={errors?.areaCode}
+          error={errors.areaCode?.message}
           classNames={fieldClasses}
         />
       </div>
 
       <Radio.Group
-        name="agencyType"
+        name={agencyType.name}
         label="نوع نمایندگی"
-        value={agencyType}
+        value={agencyType.value}
+        onBlur={agencyType.onBlur}
         onChange={(type) => {
-          setAgencyType(type)
-          if (type !== 'company') {
-            setAgencyName('')
-          }
+          void agencyType.onChange(type)
+          setValue('agencyName', '', fieldUpdateOptions)
         }}
         classNames={{
           root: 'flex min-h-[8.5cqi] items-center gap-[3.4cqi] [&>[role=radiogroup]]:min-w-0 [&>[role=radiogroup]]:flex-1',
@@ -455,17 +435,16 @@ export function RegistrationForm() {
         </div>
       </Radio.Group>
 
-      {agencyType === 'company' && (
-        <TextInput
-          name="agencyName"
-          label="نام نمایندگی"
-          aria-required
-          value={agencyName}
-          onChange={(event) => setAgencyName(event.currentTarget.value)}
-          error={errors?.agencyName}
-          classNames={fieldClasses}
-        />
-      )}
+      <TextInput
+        {...register('agencyName', {
+          validate: registrationValidators.agencyName,
+        })}
+        label="نام نمایندگی"
+        aria-required
+        error={errors.agencyName?.message}
+        classNames={fieldClasses}
+        wrapperProps={{ hidden: agencyType.value !== 'company' }}
+      />
 
       <Button
         type="submit"
